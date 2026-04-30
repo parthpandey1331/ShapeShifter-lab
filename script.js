@@ -1,8 +1,18 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
+canvas.width = 1400;
+canvas.height = 760;
+
+/* =========================
+   SOUND SYSTEM
+========================= */
+
+const taskSound = new Audio("./sounds/task.mp3");
+const meetingSound = new Audio("./sounds/meeting.mp3");
+const killSound = new Audio("./sounds/kill.mp3");
+const sabotageSound = new Audio("./sounds/sabotage.mp3");
+const winSound = new Audio("./sounds/win.mp3");
 
 /* =========================
    PLAYER OBJECT
@@ -100,7 +110,7 @@ const taskStations = [
   },
 
   {
-    x: 1400,
+    x: 1200,
     y: 600,
     width: 50,
     height: 50,
@@ -118,6 +128,16 @@ const taskStations = [
 const keys = {};
 
 window.addEventListener("keydown", (e) => {
+
+    if (
+        (e.key === "r" || e.key === "R")
+        && meetingActive
+        ) {
+
+        restartGame();
+
+        }
+
   keys[e.key] = true;
   if (e.key === "e" || e.key === "E") {
 
@@ -161,6 +181,7 @@ if (e.key === "f" || e.key === "F") {
     if (distance < 80) {
 
       task.completed = true;
+      taskSound.play();
 
       completedTasks++;
 
@@ -450,6 +471,7 @@ const deadBodies = [];
 
 let meetingActive = false;
 let gameResult = "";
+let gameOver = false;
 
 let completedTasks = 0;
 const totalTasks = taskStations.length;
@@ -494,33 +516,61 @@ function drawTaskStations() {
 
   for (let task of taskStations) {
 
-   if (task.completed) {
+    // main terminal body
 
-        ctx.fillStyle = "gray";
+    ctx.fillStyle = "#111827";
 
-    } else if (
-        task.status === "sabotaged"
-    ) {
+    ctx.beginPath();
 
-        ctx.fillStyle = "red";
-
-    } else {
-
-        ctx.fillStyle = task.color;
-
-    }
-
-    ctx.fillRect(
+    ctx.roundRect(
       task.x,
       task.y,
       task.width,
-      task.height
+      task.height,
+      12
+    );
+
+    ctx.fill();
+
+    // border glow
+
+    ctx.strokeStyle = task.color;
+    ctx.lineWidth = 3;
+
+    ctx.stroke();
+
+    // screen
+
+    ctx.fillStyle = task.color;
+
+    ctx.fillRect(
+      task.x + 10,
+      task.y + 10,
+      30,
+      18
+    );
+
+    // buttons
+
+    ctx.fillStyle = "#94a3b8";
+
+    ctx.fillRect(
+      task.x + 12,
+      task.y + 34,
+      8,
+      5
+    );
+
+    ctx.fillRect(
+      task.x + 24,
+      task.y + 34,
+      8, 
+      5
     );
 
   }
 
 }
-
 /* =========================
    DRAW CREWMATES
 ========================= */
@@ -679,6 +729,7 @@ function sabotageTask() {
         ];
 
       randomTask.status = "sabotaged";
+      sabotageSound.play();
 
     }
 
@@ -736,6 +787,7 @@ function killCrewmate() {
       if (distance < 80) {
 
         mate.alive = false;
+        killSound.play();
 
         deadBodies.push({
           x: mate.x,
@@ -766,6 +818,7 @@ function startMeeting() {
   if (meetingActive) return;
 
   meetingActive = true;
+  meetingSound.play();
 
   let mostSuspicious = null;
   let highestSuspicion = -1;
@@ -799,6 +852,7 @@ function startMeeting() {
     ) {
 
       gameResult = "CREW WINS";
+      winSound.play();
 
     } else {
 
@@ -826,12 +880,12 @@ function drawVision() {
 
     player.x + player.width / 2,
     player.y + player.height / 2,
-    250
+    450
   );
 
   gradient.addColorStop(0, "rgba(0, 0, 0, 0)");
 
-  gradient.addColorStop(1, "rgba(0, 0, 0, 0.92)");
+  gradient.addColorStop(1, "rgba(0, 0, 0, 0.35)");
 
   ctx.fillStyle = gradient;
 
@@ -879,6 +933,14 @@ function drawMeetingScreen() {
     300
   );
 
+  ctx.font = "25px Arial";
+
+  ctx.fillText(
+  "Press R to Restart",
+   canvas.width / 2 - 120,
+   380
+    );
+
 }
 
 /* =========================
@@ -900,6 +962,73 @@ function drawTaskUI() {
     50,
     50
   );
+
+}
+
+/* =========================
+   RESTART GAME
+========================= */
+
+function restartGame() {
+
+  // Reset player
+
+  player.x = canvas.width / 2;
+  player.y = canvas.height / 2;
+
+  // Reset tasks
+
+  completedTasks = 0;
+
+  for (let task of taskStations) {
+
+    task.completed = false;
+    task.status = "normal";
+
+  }
+
+  // Reset dead bodies
+
+  deadBodies.length = 0;
+
+  // Reset meeting
+
+  meetingActive = false;
+  gameResult = "";
+
+  // Reset crewmates
+
+  const colors = [
+    "red",
+    "lime",
+    "yellow"
+  ];
+
+  for (let i = 0; i < crewmates.length; i++) {
+
+    const mate = crewmates[i];
+
+    mate.alive = true;
+    mate.suspicion = 0;
+    mate.targetTask = null;
+    mate.color = colors[i];
+
+  }
+
+  // Reset roles
+
+  for (let mate of crewmates) {
+
+    mate.role = "crew";
+
+  }
+
+  const randomIndex = Math.floor(
+    Math.random() * crewmates.length
+  );
+
+  crewmates[randomIndex].role =
+    "shapeshifter";
 
 }
 
@@ -932,9 +1061,12 @@ function gameLoop() {
     drawCrewmates();
     drawDeadBodies();
 
-    drawTaskUI();
-
     drawVision();
+
+    if (!meetingActive) {
+    drawTaskUI();
+    }
+
     drawMeetingScreen();
 
   requestAnimationFrame(gameLoop);
